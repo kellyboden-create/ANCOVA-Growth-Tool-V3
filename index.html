@@ -603,7 +603,7 @@ function showMergePreview(data) {
         html += '<tr>';
         cols.forEach(c => {
             let v = r[c];
-            if (typeof v === 'number' && !Number.isInteger(v)) v = v.toFixed(2);
+            if (typeof v === 'number' && !Number.isInteger(v)) v = v.toFixed(1);
             if (v === '' || v === undefined) v = '<span style="color:#cbd5e0;">—</span>';
             html += '<td>' + v + '</td>';
         });
@@ -960,22 +960,26 @@ function runGradeBreakdown() {
             html += '<div class="result-card" style="margin-bottom:' + (isMuted ? '0' : '30px') + ';' + (isMuted ? 'border-top-left-radius:0;border-top-right-radius:0;' : '') + '">';
             html += '<h3>' + gl + ' (N = ' + gd.length + ')</h3>';
 
-            // Effect size cards
+            // Effect size cards — color by metric
+            const isPR_g = config.metric.indexOf('PR') !== -1;
+            const accentDark_g = isPR_g ? '#80089D' : '#1b8a4c';
+            const posColor_g = isPR_g ? '#9226A7' : '#1b8a4c';
+
             html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:15px 0;">';
-            html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div class="stat-value" style="color:#5a67d8;">' + results.effectSize.cohensD.toFixed(2) + '</div></div>';
-            html += '<div class="stat-item"><div class="stat-label">' + config.metric + ' Difference</div><div class="stat-value" style="color:' + (results.effectSize.difference >= 0 ? '#48bb78' : '#f56565') + ';">' + (results.effectSize.difference >= 0 ? '+' : '') + results.effectSize.difference.toFixed(3) + '</div></div>';
+            html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div class="stat-value" style="color:' + accentDark_g + ';">' + results.effectSize.cohensD.toFixed(1) + '</div></div>';
+            html += '<div class="stat-item"><div class="stat-label">' + config.metric + ' Difference</div><div class="stat-value" style="color:' + (results.effectSize.difference >= 0 ? posColor_g : '#e53e3e') + ';">' + (results.effectSize.difference >= 0 ? '+' : '') + results.effectSize.difference.toFixed(1) + '</div></div>';
             html += '<div class="stat-item"><div class="stat-label">~Months</div><div class="stat-value" style="color:#ed8936;">' + ei.months.toFixed(1) + '</div></div>';
             html += '</div>';
 
             html += '<p style="font-size:0.95em;color:#4a5568;margin-bottom:10px;">' + ei.interpretation + '</p>';
-            html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '">F = ' + results.f.toFixed(3) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Significant' : 'Not Significant') + '</p>';
+            html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '">F = ' + results.f.toFixed(1) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Significant' : 'Not Significant') + '</p>';
 
             // Table
             const metricLabel = config.outcome === 'growth' ? config.metric + ' Growth' : config.postLabel + ' ' + config.metric;
             html += '<table><tr><th>Group</th><th>N</th><th>Avg Min/Wk</th><th>Med Min/Wk</th><th>Adj. Mean ' + metricLabel + '</th></tr>';
             groups.forEach(g => {
                 const isLow = results.groupStats[g].n < 30;
-                html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(3) + '</td></tr>';
+                html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(1) + '</td></tr>';
             });
             html += '</table>';
 
@@ -1001,7 +1005,7 @@ function runGradeBreakdown() {
                 const cid = 'gradeChart_' + grade.replace(/[^a-zA-Z0-9]/g, '_');
                 const gl = grade === 'K' ? 'K' : 'Gr ' + grade;
                 const metricLabel = config.outcome === 'growth' ? config.metric + ' Growth' : config.postLabel + ' ' + config.metric;
-                createBarChart(cid, groups, groups.map(g => results.adjustedMeans[g]), gl + ' — Adj. Mean ' + metricLabel, 'Adj. Mean ' + metricLabel, isMuted);
+                createBarChart(cid, groups, groups.map(g => results.adjustedMeans[g]), gl + ' — Adj. Mean ' + metricLabel, 'Adj. Mean ' + metricLabel, isMuted, config.metric);
             });
         }, 150);
 
@@ -1028,9 +1032,9 @@ function displaySummary(data, config) {
         const boys = gd.map(d => d.boy), eoys = gd.map(d => d.eoy), growths = gd.map(d => d.growth), usages = gd.map(d => d.weeklyUsage);
         html += '<div class="stat-item"><div class="stat-label">' + g + '</div><div class="stat-value">n = ' + gd.length + '</div><div style="margin-top:10px;">';
         html += '<div style="font-size:0.85em;color:#718096;"><strong>Min/Wk:</strong> Mean ' + mean(usages).toFixed(1) + ' | Med ' + median(usages).toFixed(1) + '</div>';
-        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.preLabel + ' ' + metricLabel + ':</strong> ' + mean(boys).toFixed(2) + ' (SD ' + std(boys).toFixed(2) + ')</div>';
-        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.postLabel + ' ' + metricLabel + ':</strong> ' + mean(eoys).toFixed(2) + ' (SD ' + std(eoys).toFixed(2) + ')</div>';
-        html += '<div style="font-size:0.85em;color:#718096;"><strong>Growth:</strong> ' + mean(growths).toFixed(2) + ' (SD ' + std(growths).toFixed(2) + ')</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.preLabel + ' ' + metricLabel + ':</strong> ' + mean(boys).toFixed(1) + ' (SD ' + std(boys).toFixed(1) + ')</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.postLabel + ' ' + metricLabel + ':</strong> ' + mean(eoys).toFixed(1) + ' (SD ' + std(eoys).toFixed(1) + ')</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>Growth:</strong> ' + mean(growths).toFixed(1) + ' (SD ' + std(growths).toFixed(1) + ')</div>';
         html += '</div></div>';
     });
     html += '</div>';
@@ -1078,26 +1082,34 @@ function displayResults(results, config) {
         html += '<div class="info-box">Groups assigned <strong>within each grade</strong>.</div>';
     }
 
-    // Effect size card
-    html += '<div class="result-card" style="background:linear-gradient(135deg,#667eea10,#764ba210);border-left:4px solid #667eea;">';
+    // Effect size card — color by metric
+    const isPR = config.metric.indexOf('PR') !== -1;
+    const accentColor = isPR ? '#9226A7' : '#25C756';
+    const accentDark = isPR ? '#80089D' : '#1b8a4c';
+    const accentLight = isPR ? '#9226A710' : '#25C75610';
+    const accentLight2 = isPR ? '#9226A720' : '#25C75620';
+    const posColor = isPR ? '#9226A7' : '#1b8a4c';
+    const negColor = '#e53e3e';
+
+    html += '<div class="result-card" style="background:linear-gradient(135deg,' + accentLight + ',' + accentLight2 + ');border-left:4px solid ' + accentColor + ';">';
     html += '<h3>Effect Size</h3>';
     html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px;margin:15px 0;">';
-    html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div style="font-size:1.8em;font-weight:bold;color:#5a67d8;">' + results.effectSize.cohensD.toFixed(2) + '</div></div>';
-    html += '<div class="stat-item"><div class="stat-label">' + metricLabel + ' Difference</div><div style="font-size:1.8em;font-weight:bold;color:' + (gain >= 0 ? '#48bb78' : '#f56565') + ';">' + (gain >= 0 ? '+' : '') + gain.toFixed(3) + '</div><div style="font-size:0.85em;color:#718096;">(Highest − Lowest Usage)</div></div>';
+    html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div style="font-size:1.8em;font-weight:bold;color:' + accentDark + ';">' + results.effectSize.cohensD.toFixed(1) + '</div></div>';
+    html += '<div class="stat-item"><div class="stat-label">' + metricLabel + ' Difference</div><div style="font-size:1.8em;font-weight:bold;color:' + (gain >= 0 ? posColor : negColor) + ';">' + (gain >= 0 ? '+' : '') + gain.toFixed(1) + '</div><div style="font-size:0.85em;color:#718096;">(Highest − Lowest Usage)</div></div>';
     html += '<div class="stat-item"><div class="stat-label">~Time Equivalent</div><div style="font-size:1.8em;font-weight:bold;color:#ed8936;">' + ei.months.toFixed(1) + ' months</div></div>';
     html += '</div>';
     html += '<p style="font-size:1.05em;font-weight:600;color:#2d3748;">' + ei.interpretation + '</p>';
-    html += '<p style="font-size:0.9em;color:#4a5568;">Comparing <strong>' + results.effectSize.lowestGroup + '</strong> (' + results.effectSize.lowestMean.toFixed(3) + ') to <strong>' + results.effectSize.highestGroup + '</strong> (' + results.effectSize.highestMean.toFixed(3) + ')</p>';
+    html += '<p style="font-size:0.9em;color:#4a5568;">Comparing <strong>' + results.effectSize.lowestGroup + '</strong> (' + results.effectSize.lowestMean.toFixed(1) + ') to <strong>' + results.effectSize.highestGroup + '</strong> (' + results.effectSize.highestMean.toFixed(1) + ')</p>';
     html += '<div class="warning-box" style="margin-top:15px;"><strong>Reference:</strong> 0.20 = small (~2 mo) | 0.40 = Hattie threshold (~4-5 mo) | 0.60 = strong (~6-7 mo) | 0.80+ ≈ 1 academic year</div>';
     html += '</div>';
 
     // ANCOVA table
     html += '<div class="result-card">';
-    html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '" style="font-size:1.1em;">F = ' + results.f.toFixed(3) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Statistically Significant' : 'Not Statistically Significant') + '</p>';
+    html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '" style="font-size:1.1em;">F = ' + results.f.toFixed(1) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Statistically Significant' : 'Not Statistically Significant') + '</p>';
     html += '<table><tr><th>Group</th><th>N</th><th>Avg Min/Wk</th><th>Med Min/Wk</th><th>Adjusted Mean ' + postLabel + ' ' + metricLabel + '</th></tr>';
     groups.forEach(g => {
         const isLow = results.groupStats[g].n < 30;
-        html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(3) + '</td></tr>';
+        html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(1) + '</td></tr>';
     });
     html += '</table>';
     if (!isMuted) html += lowNWarningHtml(results.groupStats, config.grouping, 'overall');
@@ -1110,7 +1122,7 @@ function displayResults(results, config) {
     setTimeout(() => {
         createBarChart('overallChart', groups, groups.map(g => results.adjustedMeans[g]),
             'Adjusted Mean ' + postLabel + ' ' + metricLabel + ' by Usage Group',
-            'Adj. Mean ' + postLabel + ' ' + metricLabel, isMuted);
+            'Adj. Mean ' + postLabel + ' ' + metricLabel, isMuted, config.metric);
     }, 100);
 }
 
@@ -1142,24 +1154,31 @@ function lowNWarningHtml(groupStats, currentGrouping, context) {
     return html;
 }
 
-function createBarChart(canvasId, labels, data, title, yLabel, lowN) {
+function createBarChart(canvasId, labels, data, title, yLabel, lowN, metric) {
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
     if (chartInstances[canvasId]) { chartInstances[canvasId].destroy(); }
     const minVal = Math.min(...data), maxVal = Math.max(...data), range = maxVal - minVal;
     const pad = Math.max(range * 0.3, 0.5);
-    const normalColors = ['rgba(90,103,216,0.8)','rgba(72,187,120,0.8)','rgba(237,137,54,0.8)','rgba(159,122,234,0.8)'];
-    const normalBorders = ['rgba(90,103,216,1)','rgba(72,187,120,1)','rgba(237,137,54,1)','rgba(159,122,234,1)'];
+
+    const isPR = metric && metric.indexOf('PR') !== -1;
+    const greenRamp = ['rgba(168,224,184,0.85)','rgba(95,212,126,0.85)','rgba(37,199,86,0.85)','rgba(27,138,76,0.85)'];
+    const greenBorders = ['#8FD5A6','#45C76A','#1DA847','#145c34'];
+    const purpleRamp = ['rgba(217,168,226,0.85)','rgba(176,80,194,0.85)','rgba(146,38,167,0.85)','rgba(128,8,157,0.85)'];
+    const purpleBorders = ['#C88BD6','#9226A7','#7A1E8C','#5E0674'];
     const grayColors = ['rgba(160,174,192,0.4)','rgba(160,174,192,0.4)','rgba(160,174,192,0.4)','rgba(160,174,192,0.4)'];
     const grayBorders = ['rgba(160,174,192,0.6)','rgba(160,174,192,0.6)','rgba(160,174,192,0.6)','rgba(160,174,192,0.6)'];
-    const colors = lowN ? grayColors : normalColors;
-    const borders = lowN ? grayBorders : normalBorders;
+
+    const normalColors = isPR ? purpleRamp : greenRamp;
+    const normalBorders = isPR ? purpleBorders : greenBorders;
+    const colors = lowN ? grayColors : normalColors.slice(normalColors.length - data.length);
+    const borders = lowN ? grayBorders : normalBorders.slice(normalBorders.length - data.length);
     const labelColor = lowN ? '#a0aec0' : '#333';
     chartInstances[canvasId] = new Chart(ctx, {
         type: 'bar',
         data: { labels, datasets: [{ label: yLabel, data, backgroundColor: colors.slice(0, data.length), borderColor: borders.slice(0, data.length), borderWidth: lowN ? 1 : 2, borderDash: lowN ? [4, 4] : [] }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: lowN ? title + ' [INSUFFICIENT DATA]' : title, font: { size: 16 }, color: lowN ? '#a0aec0' : '#666' }, legend: { display: false } }, scales: { y: { beginAtZero: false, min: Math.floor((minVal - pad) * 100) / 100, max: Math.ceil((maxVal + pad) * 100) / 100, title: { display: true, text: yLabel } }, x: { title: { display: true, text: 'Usage Group' } } } },
-        plugins: [{ afterDatasetsDraw(chart) { const c2 = chart.ctx; chart.data.datasets.forEach((ds, i) => { chart.getDatasetMeta(i).data.forEach((bar, idx) => { c2.fillStyle = labelColor; c2.font = 'bold 13px Arial'; c2.textAlign = 'center'; c2.textBaseline = 'bottom'; c2.fillText(ds.data[idx].toFixed(3), bar.x, bar.y - 5); }); }); } }]
+        plugins: [{ afterDatasetsDraw(chart) { const c2 = chart.ctx; chart.data.datasets.forEach((ds, i) => { chart.getDatasetMeta(i).data.forEach((bar, idx) => { c2.fillStyle = labelColor; c2.font = 'bold 13px Arial'; c2.textAlign = 'center'; c2.textBaseline = 'bottom'; c2.fillText(ds.data[idx].toFixed(1), bar.x, bar.y - 5); }); }); } }]
     });
 }
 
