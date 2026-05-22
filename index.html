@@ -339,83 +339,164 @@ function mergeFiles() {
         // Detect key columns
         const aHeaders = assessRaw.headers;
         const sidCol = findCol(aHeaders, [/^Student ID$/i, /^student[_\s-]*id$/i]);
-        const windowCol = findCol(aHeaders, [/^School Window$/i, /^school[_\s-]*window$/i, /^Window$/i]);
-        const periodCol = findCol(aHeaders, [/^Period$/i]);
         const gradeCol = findCol(aHeaders, [/^Grade$/i, /^Grade Level$/i, /^grade[_\s-]*assess$/i, /^Grade_assess$/i]);
-        const armCol = findCol(aHeaders, [/^ARM$/i, /^ARM Score$/i]);
-        const isipCol = findCol(aHeaders, [/^ISIP Score$/i, /^ISIP$/i]);
-        const armPrCol = findCol(aHeaders, [/^ARM PR$/i]);
-        const isipPrCol = findCol(aHeaders, [/^ISIP PR$/i]);
-        const statusCol = findCol(aHeaders, [/^Assignment Status$/i]);
-        const typeCol = findCol(aHeaders, [/^Assignment Type$/i]);
         const schoolCol = findCol(aHeaders, [/^School$/i]);
 
-        addLog('Detected columns: SID=' + sidCol + ', Window=' + windowCol + ', Period=' + periodCol +
-               ', Grade=' + gradeCol + ', ARM=' + armCol);
-
         if (!sidCol) throw new Error('Assessment file: cannot find Student ID column');
-        if (!windowCol) throw new Error('Assessment file: cannot find School Window column');
 
-        // Filter to completed benchmarks only
-        let assessRows = assessRaw.data;
-        if (statusCol) {
-            const before = assessRows.length;
-            assessRows = assessRows.filter(r => r[statusCol] === 'Completed');
-            addLog('Filtered to Completed: ' + before + ' → ' + assessRows.length);
-        }
-        if (typeCol) {
-            const before = assessRows.length;
-            assessRows = assessRows.filter(r => r[typeCol] === 'BENCHMARK' || r[typeCol] === '');
-            addLog('Filtered to BENCHMARK: ' + before + ' → ' + assessRows.length);
-        }
+        // ── Detect format: raw Assessments export (long) vs Growth Report (wide) ──
+        const windowCol = findCol(aHeaders, [/^School Window$/i, /^school[_\s-]*window$/i, /^Window$/i]);
+        const boyScoreCol = findCol(aHeaders, [/^BOY Score$/i, /^BOY ARM$/i, /^BOY ARM Score$/i]);
+        const boyPrCol = findCol(aHeaders, [/^BOY PR$/i, /^BOY ARM PR$/i]);
+        const moyScoreCol = findCol(aHeaders, [/^MOY Score$/i, /^MOY ARM$/i, /^MOY ARM Score$/i]);
+        const moyPrCol = findCol(aHeaders, [/^MOY PR$/i, /^MOY ARM PR$/i]);
+        const eoyScoreCol = findCol(aHeaders, [/^EOY Score$/i, /^EOY ARM$/i, /^EOY ARM Score$/i]);
+        const eoyPrCol = findCol(aHeaders, [/^EOY PR$/i, /^EOY ARM PR$/i]);
 
-        // Find windows present
-        const windowCounts = {};
-        assessRows.forEach(r => { const w = (r[windowCol] || '').toUpperCase(); windowCounts[w] = (windowCounts[w] || 0) + 1; });
-        addLog('Windows found: ' + JSON.stringify(windowCounts));
+        const isWideFormat = !windowCol && (boyScoreCol || boyPrCol || moyScoreCol);
 
-        // ── 2. Deduplicate: keep latest period per student × window ──
-        addLog('\nDeduplicating by latest Period per student × window...');
-        const studentWindowMap = {};  // key = sid|window → best row
-        assessRows.forEach(r => {
-            const sid = r[sidCol];
-            const win = (r[windowCol] || '').toUpperCase();
-            const period = parseInt(r[periodCol]) || 0;
-            const key = sid + '|' + win;
-            if (!studentWindowMap[key] || period > studentWindowMap[key]._period) {
-                studentWindowMap[key] = { ...r, _period: period };
-            }
-        });
-        const dedupedRows = Object.values(studentWindowMap);
-        addLog('After dedup: ' + dedupedRows.length + ' student × window records');
+        let pivoted, hasArm, hasArmPr, hasIsip, hasIsipPr, hasBOY, hasMOY, hasEOY, windows;
 
-        // ── 3. Pivot to wide format: one row per student, columns for BOY/MOY/EOY ──
-        addLog('\nPivoting to wide format (one row per student)...');
-        const studentMap = {};
-        dedupedRows.forEach(r => {
-            const sid = r[sidCol];
-            if (!studentMap[sid]) {
-                studentMap[sid] = {
-                    'Student ID': sid,
+        if (isWideFormat) {
+            // ── WIDE FORMAT (Assessment Growth Report) ──
+            addLog('Format detected: Assessment Growth Report (pre-pivoted, one row per student)');
+            addLog('Columns found:');
+            if (boyScoreCol) addLog('  BOY Score: ' + boyScoreCol);
+            if (boyPrCol) addLog('  BOY PR: ' + boyPrCol);
+            if (moyScoreCol) addLog('  MOY Score: ' + moyScoreCol);
+            if (moyPrCol) addLog('  MOY PR: ' + moyPrCol);
+            if (eoyScoreCol) addLog('  EOY Score: ' + eoyScoreCol);
+            if (eoyPrCol) addLog('  EOY PR: ' + eoyPrCol);
+
+            pivoted = assessRaw.data.map(r => {
+                const row = {
+                    'Student ID': r[sidCol],
                     'Grade': r[gradeCol] || '',
                     'School': schoolCol ? (r[schoolCol] || '') : ''
                 };
-            }
-            const win = (r[windowCol] || '').toUpperCase();
-            if (armCol) studentMap[sid][win + ' ARM'] = parseFloat(r[armCol]) || '';
-            if (armPrCol) studentMap[sid][win + ' ARM PR'] = parseFloat(r[armPrCol]) || '';
-            if (isipCol) studentMap[sid][win + ' ISIP'] = parseFloat(r[isipCol]) || '';
-            if (isipPrCol) studentMap[sid][win + ' ISIP PR'] = parseFloat(r[isipPrCol]) || '';
-        });
-        const pivoted = Object.values(studentMap);
-        addLog('Pivoted students: ' + pivoted.length);
+                if (boyScoreCol) { const v = parseFloat(r[boyScoreCol]); if (!isNaN(v)) row['BOY ARM'] = v; }
+                if (boyPrCol) { const v = parseFloat(r[boyPrCol]); if (!isNaN(v)) row['BOY ARM PR'] = v; }
+                if (moyScoreCol) { const v = parseFloat(r[moyScoreCol]); if (!isNaN(v)) row['MOY ARM'] = v; }
+                if (moyPrCol) { const v = parseFloat(r[moyPrCol]); if (!isNaN(v)) row['MOY ARM PR'] = v; }
+                if (eoyScoreCol) { const v = parseFloat(r[eoyScoreCol]); if (!isNaN(v)) row['EOY ARM'] = v; }
+                if (eoyPrCol) { const v = parseFloat(r[eoyPrCol]); if (!isNaN(v)) row['EOY ARM PR'] = v; }
+                return row;
+            }).filter(r => r['Student ID']);
 
-        // Report window coverage
-        const windows = Object.keys(windowCounts).filter(w => w);
-        windows.forEach(w => {
-            const ct = pivoted.filter(r => r[w + ' ARM'] !== '' && r[w + ' ARM'] !== undefined).length;
-            addLog('  ' + w + ' ARM present: ' + ct);
-        });
+            // Deduplicate by Student ID (keep first occurrence)
+            const seen = new Set();
+            pivoted = pivoted.filter(r => {
+                if (seen.has(r['Student ID'])) return false;
+                seen.add(r['Student ID']);
+                return true;
+            });
+
+            addLog('Students: ' + pivoted.length);
+
+            hasArm = boyScoreCol !== null || moyScoreCol !== null || eoyScoreCol !== null;
+            hasArmPr = boyPrCol !== null || moyPrCol !== null || eoyPrCol !== null;
+            hasIsip = false; hasIsipPr = false;
+            hasBOY = (boyScoreCol || boyPrCol) ? true : false;
+            hasMOY = (moyScoreCol || moyPrCol) ? true : false;
+            hasEOY = (eoyScoreCol || eoyPrCol) ? true : false;
+            windows = [];
+            if (hasBOY) windows.push('BOY');
+            if (hasMOY) windows.push('MOY');
+            if (hasEOY) windows.push('EOY');
+
+            // Report coverage
+            windows.forEach(w => {
+                const armCt = pivoted.filter(r => r[w + ' ARM'] !== undefined).length;
+                const prCt = pivoted.filter(r => r[w + ' ARM PR'] !== undefined).length;
+                if (armCt) addLog('  ' + w + ' ARM present: ' + armCt);
+                if (prCt) addLog('  ' + w + ' ARM PR present: ' + prCt);
+            });
+
+        } else {
+            // ── LONG FORMAT (Raw Assessments Export) ──
+            addLog('Format detected: Raw Assessments export (long format, multiple rows per student)');
+
+            const periodCol = findCol(aHeaders, [/^Period$/i]);
+            const armCol = findCol(aHeaders, [/^ARM$/i, /^ARM Score$/i]);
+            const isipCol = findCol(aHeaders, [/^ISIP Score$/i, /^ISIP$/i]);
+            const armPrColLong = findCol(aHeaders, [/^ARM PR$/i]);
+            const isipPrColLong = findCol(aHeaders, [/^ISIP PR$/i]);
+            const statusCol = findCol(aHeaders, [/^Assignment Status$/i]);
+            const typeCol = findCol(aHeaders, [/^Assignment Type$/i]);
+
+            addLog('Detected columns: SID=' + sidCol + ', Window=' + windowCol + ', Period=' + periodCol +
+                   ', Grade=' + gradeCol + ', ARM=' + armCol);
+
+            if (!windowCol) throw new Error('Assessment file: cannot find School Window column. This file does not appear to be an Assessments export or Assessment Growth Report.');
+
+            // Filter to completed benchmarks only
+            let assessRows = assessRaw.data;
+            if (statusCol) {
+                const before = assessRows.length;
+                assessRows = assessRows.filter(r => r[statusCol] === 'Completed');
+                addLog('Filtered to Completed: ' + before + ' → ' + assessRows.length);
+            }
+            if (typeCol) {
+                const before = assessRows.length;
+                assessRows = assessRows.filter(r => r[typeCol] === 'BENCHMARK' || r[typeCol] === '');
+                addLog('Filtered to BENCHMARK: ' + before + ' → ' + assessRows.length);
+            }
+
+            // Find windows present
+            const windowCounts = {};
+            assessRows.forEach(r => { const w = (r[windowCol] || '').toUpperCase(); windowCounts[w] = (windowCounts[w] || 0) + 1; });
+            addLog('Windows found: ' + JSON.stringify(windowCounts));
+
+            // Deduplicate: keep latest period per student × window
+            addLog('\nDeduplicating by latest Period per student × window...');
+            const studentWindowMap = {};
+            assessRows.forEach(r => {
+                const sid = r[sidCol];
+                const win = (r[windowCol] || '').toUpperCase();
+                const period = parseInt(r[periodCol]) || 0;
+                const key = sid + '|' + win;
+                if (!studentWindowMap[key] || period > studentWindowMap[key]._period) {
+                    studentWindowMap[key] = { ...r, _period: period };
+                }
+            });
+            const dedupedRows = Object.values(studentWindowMap);
+            addLog('After dedup: ' + dedupedRows.length + ' student × window records');
+
+            // Pivot to wide format
+            addLog('\nPivoting to wide format (one row per student)...');
+            const studentMap = {};
+            dedupedRows.forEach(r => {
+                const sid = r[sidCol];
+                if (!studentMap[sid]) {
+                    studentMap[sid] = {
+                        'Student ID': sid,
+                        'Grade': r[gradeCol] || '',
+                        'School': schoolCol ? (r[schoolCol] || '') : ''
+                    };
+                }
+                const win = (r[windowCol] || '').toUpperCase();
+                if (armCol) studentMap[sid][win + ' ARM'] = parseFloat(r[armCol]) || '';
+                if (armPrColLong) studentMap[sid][win + ' ARM PR'] = parseFloat(r[armPrColLong]) || '';
+                if (isipCol) studentMap[sid][win + ' ISIP'] = parseFloat(r[isipCol]) || '';
+                if (isipPrColLong) studentMap[sid][win + ' ISIP PR'] = parseFloat(r[isipPrColLong]) || '';
+            });
+            pivoted = Object.values(studentMap);
+            addLog('Pivoted students: ' + pivoted.length);
+
+            windows = Object.keys(windowCounts).filter(w => w);
+            windows.forEach(w => {
+                const ct = pivoted.filter(r => r[w + ' ARM'] !== '' && r[w + ' ARM'] !== undefined).length;
+                addLog('  ' + w + ' ARM present: ' + ct);
+            });
+
+            hasArm = armCol !== null;
+            hasArmPr = armPrColLong !== null;
+            hasIsip = isipCol !== null;
+            hasIsipPr = isipPrColLong !== null;
+            hasBOY = windowCounts['BOY'] > 0;
+            hasMOY = windowCounts['MOY'] > 0;
+            hasEOY = windowCounts['EOY'] > 0;
+        }
 
         // ── 4. Process Usage File ──
         addLog('\n═══ USAGE FILE ═══');
@@ -464,15 +545,7 @@ function mergeFiles() {
             merged.push(r);
         });
 
-        // Determine what assessment windows are available for analysis
-        const hasArm = armCol !== null;
-        const hasArmPr = armPrCol !== null;
-        const hasIsip = isipCol !== null;
-        const hasIsipPr = isipPrCol !== null;
-        const hasBOY = windowCounts['BOY'] > 0;
-        const hasMOY = windowCounts['MOY'] > 0;
-        const hasEOY = windowCounts['EOY'] > 0;
-
+        // ── Available comparisons (hasArm etc. set above in format branches) ──
         addLog('\n═══ AVAILABLE COMPARISONS ═══');
         if (hasBOY) addLog('  BOY ✓');
         if (hasMOY) addLog('  MOY ✓');
@@ -483,15 +556,15 @@ function mergeFiles() {
         // Count analysis-ready rows (have pre, post, and usage)
         let analysisReadyCounts = {};
         if (hasBOY && hasMOY) {
-            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['MOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['BOY ARM'] !== undefined && r['MOY ARM'] !== '' && r['MOY ARM'] !== undefined && r['Total Time'] !== '' && r['Total Time'] > 0).length;
             analysisReadyCounts['BOY→MOY ARM'] = ct;
         }
         if (hasBOY && hasEOY) {
-            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['EOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['BOY ARM'] !== undefined && r['EOY ARM'] !== '' && r['EOY ARM'] !== undefined && r['Total Time'] !== '' && r['Total Time'] > 0).length;
             analysisReadyCounts['BOY→EOY ARM'] = ct;
         }
         if (hasMOY && hasEOY) {
-            const ct = merged.filter(r => r['MOY ARM'] !== '' && r['EOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            const ct = merged.filter(r => r['MOY ARM'] !== '' && r['MOY ARM'] !== undefined && r['EOY ARM'] !== '' && r['EOY ARM'] !== undefined && r['Total Time'] !== '' && r['Total Time'] > 0).length;
             analysisReadyCounts['MOY→EOY ARM'] = ct;
         }
         addLog('\nAnalysis-ready students:');
@@ -638,8 +711,15 @@ function buildConfig() {
     const numWeeks = meta.numWeeks || 20;
     html += '<div class="form-group"><label for="numWeeks">Weeks in study window:</label>';
     html += '<input type="number" id="numWeeks" value="' + numWeeks + '" min="1" max="52" style="width:120px;">';
-    html += '<p style="font-size:0.85em;color:#718096;margin-top:5px;">Total minutes ÷ this = weekly average. Auto-detected from usage file column count.</p>';
-    html += '</div>';
+    html += '<div style="font-size:0.85em;color:#718096;margin-top:8px;line-height:1.5;">';
+    html += 'Total minutes ÷ this number = weekly average per student. Auto-detected from usage file column count.';
+    html += '<div style="margin-top:8px;padding:10px 12px;background:#fffbeb;border:1px solid #f59e0b;border-radius:6px;color:#92400e;">';
+    html += '<strong>⚠️ Important:</strong> This should reflect only the weeks of active usage <em>between your two assessment points</em> (e.g., BOY to MOY). Consider adjusting for:';
+    html += '<br>• <strong>Holiday breaks</strong> (Thanksgiving, winter break, spring break) when students were not using the product';
+    html += '<br>• <strong>Onboarding/ramp-up periods</strong> where usage had not yet started in earnest';
+    html += '<br>• <strong>Testing windows</strong> — exclude weeks consumed by benchmark testing itself';
+    html += '<br>Overcounting weeks deflates the weekly average and can mask true dosage differences between groups.';
+    html += '</div></div></div>';
 
     html += '<div style="text-align:center;margin-top:25px;">';
     html += '<button class="btn-success" onclick="runAnalysis()" style="font-size:18px;padding:15px 50px;">Run Analysis</button> ';
