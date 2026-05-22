@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Growth Analysis Tool</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.5/jstat.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; padding: 20px; color: #333;
+        }
+        .container {
+            max-width: 1200px; margin: 0 auto;
+            background: rgba(255,255,255,0.95); border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 40px;
+        }
+        h1 { color: #5a67d8; margin-bottom: 10px; font-size: 2.2em; text-align: center; }
+        h2 { color: #2d3748; margin-bottom: 15px; font-size: 1.5em; }
+        h3 { color: #4a5568; margin-bottom: 10px; }
+        .subtitle { text-align: center; color: #718096; margin-bottom: 40px; font-size: 1.1em; }
+        .upload-section {
+            background: #f7fafc; border: 2px dashed #cbd5e0; border-radius: 10px;
+            padding: 30px; text-align: center; margin-bottom: 20px;
+        }
+        .upload-section.ready { border-color: #48bb78; background: #f0fff4; }
+        .btn-primary {
+            background: #5a67d8; color: white; border: none; padding: 12px 30px;
+            border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 16px;
+        }
+        .btn-primary:hover { background: #4c51bf; }
+        .btn-success {
+            background: #48bb78; color: white; border: none; padding: 12px 40px;
+            border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 16px;
+        }
+        .btn-success:hover { background: #38a169; }
+        .btn-warning {
+            background: #ed8936; color: white; border: none; padding: 12px 40px;
+            border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 16px;
+        }
+        .btn-warning:hover { background: #dd6b20; }
+        .btn-secondary {
+            background: #718096; color: white; border: none; padding: 10px 24px;
+            border-radius: 8px; cursor: pointer; font-weight: 500; font-size: 14px;
+        }
+        .btn-secondary:hover { background: #4a5568; }
+        .hidden { display: none; }
+        .error-message {
+            background: #fed7d7; color: #c53030; padding: 15px; border-radius: 8px;
+            margin-bottom: 20px; display: none;
+        }
+        .info-box {
+            background: #e6f3ff; border: 2px solid #3182ce; border-radius: 8px;
+            padding: 15px; margin-bottom: 20px;
+        }
+        .warning-box {
+            background: #fffbeb; border: 2px solid #f59e0b; border-radius: 8px;
+            padding: 15px; margin-bottom: 20px;
+        }
+        .success-box {
+            background: #f0fff4; border: 2px solid #48bb78; border-radius: 8px;
+            padding: 15px; margin-bottom: 20px;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 5px; color: #4a5568; font-weight: 500; }
+        select, input[type="number"] {
+            padding: 10px; border: 2px solid #cbd5e0; border-radius: 6px; font-size: 16px;
+        }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; }
+        th { background: #f7fafc; font-weight: 600; }
+        .result-card {
+            background: white; border: 1px solid #e2e8f0; border-radius: 10px;
+            padding: 25px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        .significant { color: #48bb78; font-weight: 600; }
+        .not-significant { color: #718096; }
+        .chart-container { position: relative; height: 400px; margin: 20px 0; }
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px; margin-top: 15px;
+        }
+        .low-n-banner {
+            background: #fff5f5; border: 2px solid #fc8181; border-left: 6px solid #e53e3e;
+            border-radius: 8px; padding: 18px 20px; margin: 15px 0; color: #742a2a;
+        }
+        .low-n-banner strong { color: #c53030; }
+        .low-n-banner .suggestion { margin-top: 8px; font-size: 0.95em; color: #9b2c2c; }
+        .low-n-row { background: #fff5f5 !important; }
+        .low-n-cell { color: #e53e3e; font-weight: 700; }
+        .results-muted { position: relative; }
+        .results-muted .result-card { opacity: 0.45; filter: grayscale(0.8); pointer-events: none; }
+        .results-muted-overlay {
+            background: #fff5f5; border: 2px solid #e53e3e; border-radius: 12px;
+            padding: 24px 30px; margin-bottom: 20px; text-align: center;
+        }
+        .results-muted-overlay h3 { color: #c53030; margin-bottom: 8px; font-size: 1.3em; }
+        .results-muted-overlay p { color: #742a2a; font-size: 1em; line-height: 1.5; }
+        .stat-item { background: white; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; }
+        .stat-label { font-size: 0.9em; color: #718096; margin-bottom: 5px; }
+        .stat-value { font-size: 1.2em; font-weight: 600; color: #2d3748; }
+        .step-indicator {
+            display: flex; gap: 10px; margin-bottom: 30px; justify-content: center; flex-wrap: wrap;
+        }
+        .step {
+            padding: 8px 20px; border-radius: 20px; font-weight: 500; font-size: 0.95em;
+            background: #edf2f7; color: #a0aec0;
+        }
+        .step.active { background: #5a67d8; color: white; }
+        .step.done { background: #48bb78; color: white; cursor: pointer; }
+        .step.done:hover { background: #38a169; }
+        .log-area {
+            background: #1a202c; color: #68d391; font-family: 'Menlo', 'Consolas', monospace;
+            padding: 20px; border-radius: 8px; max-height: 300px; overflow-y: auto;
+            font-size: 0.85em; line-height: 1.6; margin: 15px 0; white-space: pre-wrap;
+        }
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Student Growth Analysis Tool</h1>
+    <p class="subtitle">ANCOVA dosage-response analysis with two-file merge</p>
+
+    <div class="step-indicator">
+        <div class="step active" id="step1ind">1. Upload Files</div>
+        <div class="step" id="step2ind">2. Merge &amp; Preview</div>
+        <div class="step" id="step3ind">3. Configure</div>
+        <div class="step" id="step4ind">4. Results</div>
+    </div>
+
+    <div class="error-message" id="errorMessage"></div>
+
+    <!-- STEP 1: Upload -->
+    <div id="step1">
+        <div style="margin-bottom:15px;padding:10px 14px;background:#fff5f5;border:2px solid #feb2b2;border-radius:6px;color:#c53030;text-align:center;">
+            <strong>&#9888;&#65039; Do NOT include student PII (names, emails, addresses, phone numbers).</strong>
+            Use only anonymous Student IDs.
+        </div>
+
+        <div class="two-col">
+            <div class="upload-section" id="assessUploadBox">
+                <h3>Assessment File</h3>
+                <p style="font-size:0.9em;color:#718096;margin-bottom:15px;">
+                    Amira Assessments export (CSV/XLSX)<br>
+                    Contains: Student ID, Grade, School Window (BOY/MOY/EOY), ARM, Period, etc.
+                </p>
+                <input type="file" id="assessFileInput" accept=".csv,.xlsx,.xls" style="display:none;">
+                <button type="button" class="btn-primary" id="assessBtn">Choose Assessment File</button>
+                <p id="assessFileName" style="margin-top:10px;color:#48bb78;font-weight:500;"></p>
+            </div>
+
+            <div class="upload-section" id="usageUploadBox">
+                <h3>Usage File</h3>
+                <p style="font-size:0.9em;color:#718096;margin-bottom:15px;">
+                    Total Usage / High Quality Time export (CSV/XLSX)<br>
+                    Contains: Student ID, Grade, weekly minute columns
+                </p>
+                <input type="file" id="usageFileInput" accept=".csv,.xlsx,.xls" style="display:none;">
+                <button type="button" class="btn-primary" id="usageBtn">Choose Usage File</button>
+                <p id="usageFileName" style="margin-top:10px;color:#48bb78;font-weight:500;"></p>
+            </div>
+        </div>
+
+        <div style="text-align:center;margin-top:10px;">
+            <p style="font-size:0.9em;color:#718096;margin-bottom:15px;">— or upload a single pre-merged file —</p>
+            <input type="file" id="singleFileInput" accept=".csv,.xlsx,.xls" style="display:none;">
+            <button type="button" class="btn-secondary" id="singleBtn">Upload Single Merged File</button>
+            <p id="singleFileName" style="margin-top:10px;color:#48bb78;font-weight:500;"></p>
+        </div>
+
+        <div id="mergeBtn" class="hidden" style="text-align:center;margin-top:20px;">
+            <button type="button" class="btn-success" id="mergeBtn2" style="font-size:18px;padding:15px 50px;">Merge &amp; Continue →</button>
+        </div>
+    </div>
+
+    <!-- STEP 2: Merge Log / Preview -->
+    <div id="step2" class="hidden">
+        <h2>Merge Summary</h2>
+        <div id="mergeLog" class="log-area"></div>
+        <div id="mergePreview"></div>
+        <div style="text-align:center;margin-top:20px;">
+            <button type="button" class="btn-success" id="configBtn">Configure Analysis →</button>
+            <button type="button" class="btn-secondary" id="downloadBtn" style="margin-left:10px;">Download Merged CSV</button>
+        </div>
+    </div>
+
+    <!-- STEP 3: Config -->
+    <div id="step3" class="hidden">
+        <h2>Analysis Configuration</h2>
+        <div id="configContent"></div>
+    </div>
+
+    <!-- STEP 4: Results -->
+    <div id="step4" class="hidden">
+        <div id="summarySection"></div>
+        <div id="resultsSection"></div>
+        <div id="gradeBreakdownSection" style="margin-top:40px;"></div>
+    </div>
+</div>
+
+<script>
+// ─── State ───
+let assessRaw = null;   // { headers, data }
+let usageRaw = null;    // { headers, data }
+let mergedData = null;  // final merged array of objects
+let chartInstances = {};
+let singleFileMode = false;
+
+// ─── File Readers ───
+document.getElementById('assessFileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    console.log('Assessment file selected:', file.name, file.size, 'bytes');
+    document.getElementById('assessFileName').textContent = 'Reading ' + file.name + '...';
+    readFile(file, (headers, data) => {
+        console.log('Assessment parsed:', data.length, 'rows,', headers.length, 'cols');
+        assessRaw = { headers, data };
+        document.getElementById('assessFileName').textContent = '✓ ' + file.name + ' (' + data.length + ' rows)';
+        document.getElementById('assessUploadBox').classList.add('ready');
+        checkBothUploaded();
+    });
+});
+
+document.getElementById('usageFileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    console.log('Usage file selected:', file.name, file.size, 'bytes');
+    document.getElementById('usageFileName').textContent = 'Reading ' + file.name + '...';
+    readFile(file, (headers, data) => {
+        console.log('Usage parsed:', data.length, 'rows,', headers.length, 'cols');
+        usageRaw = { headers, data };
+        document.getElementById('usageFileName').textContent = '✓ ' + file.name + ' (' + data.length + ' rows)';
+        document.getElementById('usageUploadBox').classList.add('ready');
+        checkBothUploaded();
+    });
+});
+
+document.getElementById('singleFileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    console.log('Single file selected:', file.name, file.size, 'bytes');
+    document.getElementById('singleFileName').textContent = 'Reading ' + file.name + '...';
+    readFile(file, (headers, data) => {
+        singleFileMode = true;
+        document.getElementById('singleFileName').textContent = '✓ ' + file.name + ' (' + data.length + ' rows)';
+        mergedData = data;
+        detectSingleFileColumns(headers, data);
+    });
+});
+
+// ─── Button Click Wiring ───
+document.getElementById('assessBtn').addEventListener('click', () => { document.getElementById('assessFileInput').click(); });
+document.getElementById('usageBtn').addEventListener('click', () => { document.getElementById('usageFileInput').click(); });
+document.getElementById('singleBtn').addEventListener('click', () => { document.getElementById('singleFileInput').click(); });
+document.getElementById('mergeBtn2').addEventListener('click', () => { mergeFiles(); });
+document.getElementById('configBtn').addEventListener('click', () => { goToConfig(); });
+document.getElementById('downloadBtn').addEventListener('click', () => { downloadMerged(); });
+
+function checkBothUploaded() {
+    if (assessRaw && usageRaw) {
+        document.getElementById('mergeBtn').classList.remove('hidden');
+    }
+}
+
+function readFile(file, callback) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    const reader = new FileReader();
+    reader.onerror = () => { showError('Failed to read file: ' + file.name); };
+    if (ext === 'xlsx' || ext === 'xls') {
+        reader.onload = e => {
+            try {
+                const wb = XLSX.read(e.target.result, { type: 'array' });
+                let sheetName = wb.SheetNames.includes('Student Usage') ? 'Student Usage' : wb.SheetNames[0];
+                const csvText = XLSX.utils.sheet_to_csv(wb.Sheets[sheetName]);
+                const { headers, data } = parseCSVText(csvText);
+                callback(headers, data);
+            } catch (err) { showError('Error reading Excel: ' + err.message); console.error(err); }
+        };
+        reader.readAsArrayBuffer(file);
+    } else {
+        reader.onload = e => {
+            try {
+                const { headers, data } = parseCSVText(e.target.result);
+                callback(headers, data);
+            } catch (err) { showError('Error parsing CSV: ' + err.message); console.error(err); }
+        };
+        reader.readAsText(file);
+    }
+}
+
+function parseCSVText(text) {
+    const lines = text.trim().split('\n');
+    function parseLine(line) {
+        const result = []; let current = ''; let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+            const c = line[i];
+            if (c === '"' && line[i+1] === '"') { current += '"'; i++; }
+            else if (c === '"') { inQ = !inQ; }
+            else if (c === ',' && !inQ) { result.push(current.trim()); current = ''; }
+            else if (c !== '\r') { current += c; }
+        }
+        result.push(current.trim());
+        return result;
+    }
+    const headers = parseLine(lines[0]);
+    const data = [];
+    for (let i = 1; i < lines.length; i++) {
+        if (lines[i].trim() === '') continue;
+        const vals = parseLine(lines[i]);
+        const row = {};
+        headers.forEach((h, idx) => { row[h] = vals[idx] || ''; });
+        data.push(row);
+    }
+    return { headers, data };
+}
+
+// ─── MERGE LOGIC ───
+function mergeFiles() {
+    hideError();
+    const log = [];
+    const logEl = document.getElementById('mergeLog');
+    function addLog(msg) { log.push(msg); logEl.textContent = log.join('\n'); }
+
+    // Show step 2
+    setStep(2);
+
+    try {
+        // ── 1. Process Assessment File ──
+        addLog('═══ ASSESSMENT FILE ═══');
+        addLog('Raw rows: ' + assessRaw.data.length);
+
+        // Detect key columns
+        const aHeaders = assessRaw.headers;
+        const sidCol = findCol(aHeaders, [/^Student ID$/i, /^student[_\s-]*id$/i]);
+        const windowCol = findCol(aHeaders, [/^School Window$/i, /^school[_\s-]*window$/i, /^Window$/i]);
+        const periodCol = findCol(aHeaders, [/^Period$/i]);
+        const gradeCol = findCol(aHeaders, [/^Grade$/i, /^Grade Level$/i, /^grade[_\s-]*assess$/i, /^Grade_assess$/i]);
+        const armCol = findCol(aHeaders, [/^ARM$/i, /^ARM Score$/i]);
+        const isipCol = findCol(aHeaders, [/^ISIP Score$/i, /^ISIP$/i]);
+        const armPrCol = findCol(aHeaders, [/^ARM PR$/i]);
+        const isipPrCol = findCol(aHeaders, [/^ISIP PR$/i]);
+        const statusCol = findCol(aHeaders, [/^Assignment Status$/i]);
+        const typeCol = findCol(aHeaders, [/^Assignment Type$/i]);
+        const schoolCol = findCol(aHeaders, [/^School$/i]);
+
+        addLog('Detected columns: SID=' + sidCol + ', Window=' + windowCol + ', Period=' + periodCol +
+               ', Grade=' + gradeCol + ', ARM=' + armCol);
+
+        if (!sidCol) throw new Error('Assessment file: cannot find Student ID column');
+        if (!windowCol) throw new Error('Assessment file: cannot find School Window column');
+
+        // Filter to completed benchmarks only
+        let assessRows = assessRaw.data;
+        if (statusCol) {
+            const before = assessRows.length;
+            assessRows = assessRows.filter(r => r[statusCol] === 'Completed');
+            addLog('Filtered to Completed: ' + before + ' → ' + assessRows.length);
+        }
+        if (typeCol) {
+            const before = assessRows.length;
+            assessRows = assessRows.filter(r => r[typeCol] === 'BENCHMARK' || r[typeCol] === '');
+            addLog('Filtered to BENCHMARK: ' + before + ' → ' + assessRows.length);
+        }
+
+        // Find windows present
+        const windowCounts = {};
+        assessRows.forEach(r => { const w = (r[windowCol] || '').toUpperCase(); windowCounts[w] = (windowCounts[w] || 0) + 1; });
+        addLog('Windows found: ' + JSON.stringify(windowCounts));
+
+        // ── 2. Deduplicate: keep latest period per student × window ──
+        addLog('\nDeduplicating by latest Period per student × window...');
+        const studentWindowMap = {};  // key = sid|window → best row
+        assessRows.forEach(r => {
+            const sid = r[sidCol];
+            const win = (r[windowCol] || '').toUpperCase();
+            const period = parseInt(r[periodCol]) || 0;
+            const key = sid + '|' + win;
+            if (!studentWindowMap[key] || period > studentWindowMap[key]._period) {
+                studentWindowMap[key] = { ...r, _period: period };
+            }
+        });
+        const dedupedRows = Object.values(studentWindowMap);
+        addLog('After dedup: ' + dedupedRows.length + ' student × window records');
+
+        // ── 3. Pivot to wide format: one row per student, columns for BOY/MOY/EOY ──
+        addLog('\nPivoting to wide format (one row per student)...');
+        const studentMap = {};
+        dedupedRows.forEach(r => {
+            const sid = r[sidCol];
+            if (!studentMap[sid]) {
+                studentMap[sid] = {
+                    'Student ID': sid,
+                    'Grade': r[gradeCol] || '',
+                    'School': schoolCol ? (r[schoolCol] || '') : ''
+                };
+            }
+            const win = (r[windowCol] || '').toUpperCase();
+            if (armCol) studentMap[sid][win + ' ARM'] = parseFloat(r[armCol]) || '';
+            if (armPrCol) studentMap[sid][win + ' ARM PR'] = parseFloat(r[armPrCol]) || '';
+            if (isipCol) studentMap[sid][win + ' ISIP'] = parseFloat(r[isipCol]) || '';
+            if (isipPrCol) studentMap[sid][win + ' ISIP PR'] = parseFloat(r[isipPrCol]) || '';
+        });
+        const pivoted = Object.values(studentMap);
+        addLog('Pivoted students: ' + pivoted.length);
+
+        // Report window coverage
+        const windows = Object.keys(windowCounts).filter(w => w);
+        windows.forEach(w => {
+            const ct = pivoted.filter(r => r[w + ' ARM'] !== '' && r[w + ' ARM'] !== undefined).length;
+            addLog('  ' + w + ' ARM present: ' + ct);
+        });
+
+        // ── 4. Process Usage File ──
+        addLog('\n═══ USAGE FILE ═══');
+        addLog('Raw rows: ' + usageRaw.data.length);
+
+        const uHeaders = usageRaw.headers;
+        const uSidCol = findCol(uHeaders, [/^Student ID$/i, /^student[_\s-]*id$/i]);
+        if (!uSidCol) throw new Error('Usage file: cannot find Student ID column');
+
+        // Identify weekly minute columns (contain date ranges like "8/1/25 - 8/3/25")
+        const weekCols = uHeaders.filter(h => /\d+\/\d+\/\d+\s*-\s*\d+\/\d+\/\d+/.test(h));
+        addLog('Weekly columns detected: ' + weekCols.length + ' (from ' + weekCols[0] + ' to ' + weekCols[weekCols.length - 1] + ')');
+
+        // Calculate total minutes per student
+        const usageMap = {};
+        let nonZeroCount = 0;
+        usageRaw.data.forEach(r => {
+            const sid = r[uSidCol];
+            let total = 0;
+            weekCols.forEach(col => { total += parseFloat(r[col]) || 0; });
+            usageMap[sid] = total;
+            if (total > 0) nonZeroCount++;
+        });
+        addLog('Students with usage > 0: ' + nonZeroCount + ' / ' + usageRaw.data.length);
+
+        // ── 5. Merge ──
+        addLog('\n═══ MERGING ═══');
+        const usageIds = new Set(Object.keys(usageMap));
+        const assessIds = new Set(pivoted.map(r => r['Student ID']));
+        const overlap = [...assessIds].filter(id => usageIds.has(id));
+        const assessOnly = [...assessIds].filter(id => !usageIds.has(id));
+        const usageOnly = [...usageIds].filter(id => !assessIds.has(id));
+
+        addLog('Assessment students: ' + assessIds.size);
+        addLog('Usage students: ' + usageIds.size);
+        addLog('Overlap (matched): ' + overlap.length);
+        addLog('Assessment-only (no usage): ' + assessOnly.length);
+        addLog('Usage-only (no assessment): ' + usageOnly.length);
+
+        // Build merged dataset
+        const merged = [];
+        pivoted.forEach(r => {
+            const sid = r['Student ID'];
+            r['Total Time'] = usageMap[sid] !== undefined ? usageMap[sid] : '';
+            r['Num Weeks'] = weekCols.length;
+            merged.push(r);
+        });
+
+        // Determine what assessment windows are available for analysis
+        const hasArm = armCol !== null;
+        const hasArmPr = armPrCol !== null;
+        const hasIsip = isipCol !== null;
+        const hasIsipPr = isipPrCol !== null;
+        const hasBOY = windowCounts['BOY'] > 0;
+        const hasMOY = windowCounts['MOY'] > 0;
+        const hasEOY = windowCounts['EOY'] > 0;
+
+        addLog('\n═══ AVAILABLE COMPARISONS ═══');
+        if (hasBOY) addLog('  BOY ✓');
+        if (hasMOY) addLog('  MOY ✓');
+        if (hasEOY) addLog('  EOY ✓');
+        if (hasArm) addLog('  ARM Score ✓');
+        if (hasArmPr) addLog('  ARM PR ✓');
+
+        // Count analysis-ready rows (have pre, post, and usage)
+        let analysisReadyCounts = {};
+        if (hasBOY && hasMOY) {
+            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['MOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            analysisReadyCounts['BOY→MOY ARM'] = ct;
+        }
+        if (hasBOY && hasEOY) {
+            const ct = merged.filter(r => r['BOY ARM'] !== '' && r['EOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            analysisReadyCounts['BOY→EOY ARM'] = ct;
+        }
+        if (hasMOY && hasEOY) {
+            const ct = merged.filter(r => r['MOY ARM'] !== '' && r['EOY ARM'] !== '' && r['Total Time'] !== '' && r['Total Time'] > 0).length;
+            analysisReadyCounts['MOY→EOY ARM'] = ct;
+        }
+        addLog('\nAnalysis-ready students:');
+        Object.entries(analysisReadyCounts).forEach(([k, v]) => addLog('  ' + k + ': ' + v));
+
+        mergedData = merged;
+        mergedData._meta = { windows, hasArm, hasArmPr, hasIsip, hasIsipPr, hasBOY, hasMOY, hasEOY, numWeeks: weekCols.length, weekCols };
+
+        addLog('\n✓ Merge complete. ' + merged.length + ' students ready.');
+
+        // Show preview table
+        showMergePreview(merged);
+
+    } catch (err) {
+        showError('Merge error: ' + err.message);
+        console.error(err);
+    }
+}
+
+function showMergePreview(data) {
+    const div = document.getElementById('mergePreview');
+    const sample = data.slice(0, 10);
+    const cols = ['Student ID', 'Grade', 'Total Time'];
+    if (data[0]['BOY ARM'] !== undefined) cols.push('BOY ARM');
+    if (data[0]['BOY ARM PR'] !== undefined) cols.push('BOY ARM PR');
+    if (data[0]['MOY ARM'] !== undefined) cols.push('MOY ARM');
+    if (data[0]['MOY ARM PR'] !== undefined) cols.push('MOY ARM PR');
+    if (data[0]['EOY ARM'] !== undefined) cols.push('EOY ARM');
+    if (data[0]['EOY ARM PR'] !== undefined) cols.push('EOY ARM PR');
+
+    let html = '<div class="success-box" style="margin-top:20px;"><strong>Preview (first 10 rows):</strong></div>';
+    html += '<div style="overflow-x:auto;"><table><tr>';
+    cols.forEach(c => html += '<th>' + c + '</th>');
+    html += '</tr>';
+    sample.forEach(r => {
+        html += '<tr>';
+        cols.forEach(c => {
+            let v = r[c];
+            if (typeof v === 'number' && !Number.isInteger(v)) v = v.toFixed(2);
+            if (v === '' || v === undefined) v = '<span style="color:#cbd5e0;">—</span>';
+            html += '<td>' + v + '</td>';
+        });
+        html += '</tr>';
+    });
+    html += '</table></div>';
+    div.innerHTML = html;
+}
+
+function downloadMerged() {
+    if (!mergedData) return;
+    const keys = Object.keys(mergedData[0]).filter(k => !k.startsWith('_'));
+    let csv = keys.join(',') + '\n';
+    mergedData.forEach(r => {
+        csv += keys.map(k => {
+            let v = r[k];
+            if (v === undefined || v === null) v = '';
+            v = String(v);
+            if (v.includes(',') || v.includes('"')) v = '"' + v.replace(/"/g, '""') + '"';
+            return v;
+        }).join(',') + '\n';
+    });
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'merged_student_data.csv';
+    a.click();
+}
+
+// ─── SINGLE FILE DETECTION (legacy support) ───
+function detectSingleFileColumns(headers, data) {
+    mergedData = data;
+    mergedData._meta = { singleFile: true };
+    // Go straight to config
+    setStep(3);
+    buildConfig();
+}
+
+// ─── CONFIG (Step 3) ───
+function goToConfig() {
+    setStep(3);
+    buildConfig();
+}
+
+function buildConfig() {
+    const div = document.getElementById('configContent');
+    const meta = mergedData._meta || {};
+
+    let html = '';
+
+    // Comparison type
+    html += '<div class="form-group"><label for="comparisonType">Comparison Window:</label>';
+    html += '<select id="comparisonType" onchange="updateMetricOptions()">';
+    if (meta.hasBOY && meta.hasMOY) html += '<option value="BOY-MOY">BOY → MOY</option>';
+    if (meta.hasBOY && meta.hasEOY) html += '<option value="BOY-EOY">BOY → EOY</option>';
+    if (meta.hasMOY && meta.hasEOY) html += '<option value="MOY-EOY">MOY → EOY</option>';
+    // Fallback for single-file mode
+    if (!meta.hasBOY && !meta.hasMOY && !meta.hasEOY) {
+        // Try to detect from column names
+        const keys = Object.keys(mergedData[0] || {});
+        const hasFirst = keys.some(k => /first/i.test(k) && /score|arm/i.test(k));
+        const hasLatest = keys.some(k => /latest/i.test(k) && /score|arm/i.test(k));
+        if (hasFirst && hasLatest) html += '<option value="First-Latest">First → Latest</option>';
+    }
+    html += '</select></div>';
+
+    // Metric: Score vs PR
+    html += '<div class="form-group"><label for="metricType">Score Metric:</label>';
+    html += '<select id="metricType">';
+    if (meta.hasArm) html += '<option value="ARM">ARM Score</option>';
+    if (meta.hasArmPr) html += '<option value="ARM PR">ARM Percentile Rank</option>';
+    html += '</select></div>';
+
+    // Outcome
+    html += '<div class="form-group"><label for="outcomeType">Outcome Variable:</label>';
+    html += '<select id="outcomeType">';
+    html += '<option value="post">Post Score (adjust for baseline)</option>';
+    html += '<option value="growth">Growth (Post − Pre, control for baseline)</option>';
+    html += '</select>';
+    html += '<p style="font-size:0.85em;color:#718096;margin-top:5px;">"Post Score" predicts the post-test level controlling for pre-test. "Growth" predicts the change score controlling for pre-test.</p>';
+    html += '</div>';
+
+    // Grouping
+    html += '<div class="form-group"><label for="groupingType">Usage Grouping:</label>';
+    html += '<select id="groupingType" onchange="toggleScopeVisibility()">';
+    html += '<option value="tertiles">Tertiles (3 groups)</option>';
+    html += '<option value="quartiles">Quartiles (4 groups)</option>';
+    html += '<option value="three">Fixed: 0-9, 10-29, 30+ min/week</option>';
+    html += '<option value="binary">Fixed: 0-9 vs 30+ min/week</option>';
+    html += '</select></div>';
+
+    // Grouping scope: only relevant for tertiles/quartiles
+    html += '<div class="form-group" id="scopeGroup">';
+    html += '<label for="groupingScope">Grouping Scope:</label>';
+    html += '<select id="groupingScope">';
+    html += '<option value="across">Across all grades</option>';
+    html += '<option value="within">Within each grade</option>';
+    html += '</select>';
+    html += '<div style="font-size:0.85em;color:#718096;margin-top:8px;line-height:1.5;">';
+    html += '<strong>Across all grades:</strong> All students are pooled together and split into tertiles/quartiles by usage. If one grade uses the product more than another, that grade may be overrepresented in the high-usage group.<br>';
+    html += '<strong>Within each grade:</strong> Tertile/quartile cutpoints are computed separately per grade, so each grade has balanced group sizes. Use this when usage patterns differ across grades (e.g., K averages 15 min/wk but Grade 2 averages 40 min/wk).';
+    html += '</div></div>';
+
+    // Num weeks override
+    const numWeeks = meta.numWeeks || 20;
+    html += '<div class="form-group"><label for="numWeeks">Weeks in study window:</label>';
+    html += '<input type="number" id="numWeeks" value="' + numWeeks + '" min="1" max="52" style="width:120px;">';
+    html += '<p style="font-size:0.85em;color:#718096;margin-top:5px;">Total minutes ÷ this = weekly average. Auto-detected from usage file column count.</p>';
+    html += '</div>';
+
+    html += '<div style="text-align:center;margin-top:25px;">';
+    html += '<button class="btn-success" onclick="runAnalysis()" style="font-size:18px;padding:15px 50px;">Run Analysis</button> ';
+    html += '<button class="btn-warning" onclick="runGradeBreakdown()" style="font-size:18px;padding:15px 50px;">Grade Breakdown</button>';
+    html += '</div>';
+
+    div.innerHTML = html;
+}
+
+// ─── ANALYSIS CORE ───
+function getAnalysisConfig() {
+    const comp = document.getElementById('comparisonType').value;
+    const metric = document.getElementById('metricType') ? document.getElementById('metricType').value : 'ARM';
+    const outcome = document.getElementById('outcomeType') ? document.getElementById('outcomeType').value : 'post';
+    const grouping = document.getElementById('groupingType').value;
+    const scope = document.getElementById('groupingScope') ? document.getElementById('groupingScope').value : 'across';
+    const numWeeks = parseFloat(document.getElementById('numWeeks').value) || 20;
+
+    let preCol, postCol, preLabel, postLabel;
+    if (comp === 'BOY-MOY') { preCol = 'BOY ' + metric; postCol = 'MOY ' + metric; preLabel = 'BOY'; postLabel = 'MOY'; }
+    else if (comp === 'BOY-EOY') { preCol = 'BOY ' + metric; postCol = 'EOY ' + metric; preLabel = 'BOY'; postLabel = 'EOY'; }
+    else if (comp === 'MOY-EOY') { preCol = 'MOY ' + metric; postCol = 'EOY ' + metric; preLabel = 'MOY'; postLabel = 'EOY'; }
+    else { preCol = 'First Score'; postCol = 'Latest Score'; preLabel = 'First'; postLabel = 'Latest'; }
+
+    return { comp, metric, outcome, grouping, scope, numWeeks, preCol, postCol, preLabel, postLabel };
+}
+
+function prepareData(dataSubset, config) {
+    return dataSubset.map(row => {
+        const pre = parseFloat(row[config.preCol]);
+        const post = parseFloat(row[config.postCol]);
+        const totalTime = parseFloat(row['Total Time']);
+        const weeklyTime = totalTime / config.numWeeks;
+        const grade = normalizeGrade(row['Grade'] || '');
+        if (isNaN(pre) || isNaN(post) || isNaN(totalTime) || totalTime <= 0) return null;
+        return { studentId: row['Student ID'], boy: pre, eoy: post, growth: post - pre, weeklyUsage: weeklyTime, weeklyTime, Grade_assess: grade, school: row['School'] || '' };
+    }).filter(Boolean);
+}
+
+function normalizeGrade(g) {
+    g = g.trim();
+    if (/kindergarten/i.test(g) || g === 'K' || g === 'KG') return 'K';
+    if (/pre[- ]?k/i.test(g)) return 'PK';
+    const wordMap = { 'first': '1', 'second': '2', 'third': '3', 'fourth': '4', 'fifth': '5', 'sixth': '6', 'seventh': '7', 'eighth': '8' };
+    const lower = g.toLowerCase();
+    for (const [word, num] of Object.entries(wordMap)) {
+        if (lower.includes(word)) return num;
+    }
+    const m = g.match(/(\d+)/);
+    if (m) return m[1];
+    return g;
+}
+
+function assignGroups(data, groupingType, scope) {
+    if (scope === 'within') {
+        // Assign within each grade
+        const byGrade = {};
+        data.forEach(r => { const g = r.Grade_assess; if (!byGrade[g]) byGrade[g] = []; byGrade[g].push(r); });
+        Object.values(byGrade).forEach(gradeData => {
+            assignGroupsToSubset(gradeData, groupingType);
+        });
+    } else {
+        assignGroupsToSubset(data, groupingType);
+    }
+}
+
+function assignGroupsToSubset(data, groupingType) {
+    if (groupingType === 'binary') {
+        data.forEach(r => { r.group = r.weeklyUsage >= 30 ? '30+ min/week' : '0-9 min/week'; });
+    } else if (groupingType === 'three') {
+        data.forEach(r => { r.group = r.weeklyUsage < 10 ? '0-9 min/week' : r.weeklyUsage < 30 ? '10-29 min/week' : '30+ min/week'; });
+    } else if (groupingType === 'quartiles') {
+        assignQuantileGroups(data, 4, ['Q1 (Lowest)', 'Q2', 'Q3', 'Q4 (Highest)']);
+    } else if (groupingType === 'tertiles') {
+        assignQuantileGroups(data, 3, ['T1 (Low)', 'T2 (Medium)', 'T3 (High)']);
+    }
+}
+
+function assignQuantileGroups(data, nGroups, labels) {
+    const sorted = [...data].sort((a, b) => a.weeklyUsage - b.weeklyUsage);
+    const n = sorted.length;
+    // Assign quantile rank
+    const indexMap = new Map();
+    sorted.forEach((r, idx) => indexMap.set(r.studentId, idx));
+    data.forEach(r => {
+        const idx = indexMap.get(r.studentId);
+        const qIdx = Math.min(Math.floor(idx / n * nGroups), nGroups - 1);
+        r.group = labels[qIdx];
+    });
+}
+
+const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+const median = arr => { const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m-1]+s[m])/2; };
+const std = arr => { if (arr.length < 2) return 0; const m = mean(arr); return Math.sqrt(arr.reduce((sq, n) => sq + (n-m)**2, 0) / (arr.length-1)); };
+
+function performANCOVA(data, outcomeType) {
+    const getDV = outcomeType === 'growth' ? (d => d.growth) : (d => d.eoy);
+
+    const groups = {};
+    data.forEach(r => { if (!groups[r.group]) groups[r.group] = []; groups[r.group].push(r); });
+    const groupNames = Object.keys(groups).sort();
+    const n = data.length, k = groupNames.length;
+    if (k < 2) return null;
+    const overallBoyMean = mean(data.map(d => d.boy));
+
+    const groupStats = {};
+    groupNames.forEach(g => {
+        const gd = groups[g];
+        groupStats[g] = { n: gd.length, boyMean: mean(gd.map(d => d.boy)), dvMean: mean(gd.map(getDV)),
+            eoyMean: mean(gd.map(d => d.eoy)), growthMean: mean(gd.map(d => d.growth)),
+            usageMean: mean(gd.map(d => d.weeklyUsage)), usageMedian: median(gd.map(d => d.weeklyUsage)) };
+    });
+
+    let sxy = 0, sxx = 0;
+    groupNames.forEach(g => { groups[g].forEach(d => { sxy += (d.boy - groupStats[g].boyMean) * (getDV(d) - groupStats[g].dvMean); sxx += (d.boy - groupStats[g].boyMean)**2; }); });
+    const b = sxx > 0 ? sxy / sxx : 0;
+
+    const adjustedMeans = {};
+    groupNames.forEach(g => { adjustedMeans[g] = groupStats[g].dvMean - b * (groupStats[g].boyMean - overallBoyMean); });
+
+    let ssError = 0;
+    groupNames.forEach(g => { groups[g].forEach(d => { const pred = groupStats[g].dvMean + b * (d.boy - groupStats[g].boyMean); ssError += (getDV(d) - pred)**2; }); });
+
+    const grandAdj = mean(Object.values(adjustedMeans));
+    let ssBetween = 0;
+    groupNames.forEach(g => { ssBetween += groupStats[g].n * (adjustedMeans[g] - grandAdj)**2; });
+
+    const dfB = k - 1, dfE = n - k - 1;
+    const msB = dfB > 0 ? ssBetween / dfB : 0;
+    const msE = dfE > 0 ? ssError / dfE : 0;
+    const f = msE > 0 ? msB / msE : 0;
+    const pValue = dfB > 0 && dfE > 0 ? (1 - jStat.centralF.cdf(f, dfB, dfE)) : 1;
+
+    // Effect size: highest vs lowest group
+    const usageOrder = groupNames; // already sorted alphabetically, which works for our labels
+    const lowest = usageOrder[0];
+    const highest = usageOrder[usageOrder.length - 1];
+    const pooledSD = Math.sqrt(msE);
+    const diff = adjustedMeans[highest] - adjustedMeans[lowest];
+    const cohensD = pooledSD > 0 ? diff / pooledSD : 0;
+
+    return { groupStats, adjustedMeans, f, pValue, significant: pValue < 0.05, overallBoyMean, b, pooledSD,
+        effectSize: { cohensD, lowestGroup: lowest, highestGroup: highest, lowestMean: adjustedMeans[lowest], highestMean: adjustedMeans[highest], difference: diff } };
+}
+
+function interpretEffectSize(d) {
+    d = Math.abs(d);
+    const bm = [
+        { d: 0.10, months: 1 }, { d: 0.20, months: 2 }, { d: 0.40, months: 4.5 },
+        { d: 0.60, months: 6.5 }, { d: 0.80, months: 9 }, { d: 1.00, months: 12 },
+        { d: 1.20, months: 15 }, { d: 1.50, months: 18 }
+    ];
+    let interp = 'Minimal impact';
+    if (d >= 0.20) interp = 'Small but measurable';
+    if (d >= 0.40) interp = "Hattie's threshold (desired impact)";
+    if (d >= 0.60) interp = 'Strong instructional impact';
+    if (d >= 0.80) interp = 'Nearly 1 full academic year';
+    if (d >= 1.00) interp = 'Full-year acceleration';
+    if (d >= 1.20) interp = 'Exceptional growth';
+
+    let months;
+    if (d <= 0.10) months = d * 10;
+    else if (d >= 1.50) months = 18 + (d - 1.50) * 6;
+    else { let lo = bm[0], hi = bm[1]; for (let i = 0; i < bm.length - 1; i++) { if (d >= bm[i].d && d <= bm[i+1].d) { lo = bm[i]; hi = bm[i+1]; break; } } const r = (d - lo.d)/(hi.d - lo.d); months = lo.months + r * (hi.months - lo.months); }
+    return { months, interpretation: interp };
+}
+
+// ─── RUN ANALYSIS ───
+function runAnalysis() {
+    try {
+        hideError();
+        setStep(4);
+        const config = getAnalysisConfig();
+        const data = prepareData(mergedData, config);
+        if (data.length === 0) throw new Error('No valid data rows. Check that students have both pre/post scores and usage > 0.');
+        assignGroups(data, config.grouping, config.scope);
+
+        displaySummary(data, config);
+        const results = performANCOVA(data, config.outcome);
+        if (!results) throw new Error('Need at least 2 groups for ANCOVA.');
+        displayResults(results, config);
+    } catch (err) { showError(err.message); console.error(err); }
+}
+
+function runGradeBreakdown() {
+    try {
+        hideError();
+        setStep(4);
+        const config = getAnalysisConfig();
+        const data = prepareData(mergedData, config);
+        if (data.length === 0) throw new Error('No valid data rows.');
+        assignGroups(data, config.grouping, config.scope);
+
+        displaySummary(data, config);
+
+        // Overall first
+        const overall = performANCOVA(data, config.outcome);
+        if (overall) displayResults(overall, config);
+
+        // By grade
+        const grades = [...new Set(data.map(r => r.Grade_assess))].sort((a, b) => {
+            const order = ['K','1','2','3','4','5','6','7','8'];
+            return order.indexOf(a) - order.indexOf(b);
+        });
+
+        const gbDiv = document.getElementById('gradeBreakdownSection');
+        gbDiv.innerHTML = '<h2>Grade-Level Breakdown</h2>';
+        if (config.scope === 'within') {
+            gbDiv.innerHTML += '<div class="info-box">Tertiles/quartiles computed <strong>within each grade</strong>, so each grade has balanced group sizes.</div>';
+        }
+
+        grades.forEach(grade => {
+            const gd = data.filter(r => r.Grade_assess === grade);
+            if (gd.length < 10) return;
+            const results = performANCOVA(gd, config.outcome);
+            if (!results) return;
+
+            const ei = interpretEffectSize(results.effectSize.cohensD);
+            const gl = grade === 'K' ? 'Kindergarten' : 'Grade ' + grade;
+            const groups = Object.keys(results.groupStats).sort();
+            const hasLowGroup = groups.some(g => results.groupStats[g].n < 30);
+            const gradeN = groups.reduce((s, g) => s + results.groupStats[g].n, 0);
+            const isMuted = hasLowGroup || gradeN < 50;
+
+            let html = '';
+            if (isMuted) {
+                html += '<div style="margin-bottom:30px;">';
+                html += '<div class="low-n-banner" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;">';
+                html += '<strong>⚠️ ' + gl + ' — Insufficient sample size</strong> (N=' + gradeN + '). ';
+                const lowGroups = groups.filter(g => results.groupStats[g].n < 30);
+                if (lowGroups.length > 0) {
+                    html += lowGroups.map(g => g + ' (n=' + results.groupStats[g].n + ')').join(', ') + '. ';
+                }
+                html += 'Results grayed out — do not use for reporting.</div>';
+                html += '<div class="results-muted">';
+            }
+
+            html += '<div class="result-card" style="margin-bottom:' + (isMuted ? '0' : '30px') + ';' + (isMuted ? 'border-top-left-radius:0;border-top-right-radius:0;' : '') + '">';
+            html += '<h3>' + gl + ' (N = ' + gd.length + ')</h3>';
+
+            // Effect size cards
+            html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:15px 0;">';
+            html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div class="stat-value" style="color:#5a67d8;">' + results.effectSize.cohensD.toFixed(2) + '</div></div>';
+            html += '<div class="stat-item"><div class="stat-label">' + config.metric + ' Difference</div><div class="stat-value" style="color:' + (results.effectSize.difference >= 0 ? '#48bb78' : '#f56565') + ';">' + (results.effectSize.difference >= 0 ? '+' : '') + results.effectSize.difference.toFixed(3) + '</div></div>';
+            html += '<div class="stat-item"><div class="stat-label">~Months</div><div class="stat-value" style="color:#ed8936;">' + ei.months.toFixed(1) + '</div></div>';
+            html += '</div>';
+
+            html += '<p style="font-size:0.95em;color:#4a5568;margin-bottom:10px;">' + ei.interpretation + '</p>';
+            html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '">F = ' + results.f.toFixed(3) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Significant' : 'Not Significant') + '</p>';
+
+            // Table
+            const metricLabel = config.outcome === 'growth' ? config.metric + ' Growth' : config.postLabel + ' ' + config.metric;
+            html += '<table><tr><th>Group</th><th>N</th><th>Avg Min/Wk</th><th>Med Min/Wk</th><th>Adj. Mean ' + metricLabel + '</th></tr>';
+            groups.forEach(g => {
+                const isLow = results.groupStats[g].n < 30;
+                html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(3) + '</td></tr>';
+            });
+            html += '</table>';
+
+            const cid = 'gradeChart_' + grade.replace(/[^a-zA-Z0-9]/g, '_');
+            html += '<div class="chart-container" style="height:300px;"><canvas id="' + cid + '"></canvas></div>';
+            html += '</div>';
+
+            if (isMuted) html += '</div></div>'; // close results-muted and outer wrapper
+            gbDiv.innerHTML += html;
+        });
+
+        // Render charts after DOM update
+        setTimeout(() => {
+            grades.forEach(grade => {
+                const gd = data.filter(r => r.Grade_assess === grade);
+                if (gd.length < 10) return;
+                const results = performANCOVA(gd, config.outcome);
+                if (!results) return;
+                const groups = Object.keys(results.groupStats).sort();
+                const hasLowGroup = groups.some(g => results.groupStats[g].n < 30);
+                const gradeN = groups.reduce((s, g) => s + results.groupStats[g].n, 0);
+                const isMuted = hasLowGroup || gradeN < 50;
+                const cid = 'gradeChart_' + grade.replace(/[^a-zA-Z0-9]/g, '_');
+                const gl = grade === 'K' ? 'K' : 'Gr ' + grade;
+                const metricLabel = config.outcome === 'growth' ? config.metric + ' Growth' : config.postLabel + ' ' + config.metric;
+                createBarChart(cid, groups, groups.map(g => results.adjustedMeans[g]), gl + ' — Adj. Mean ' + metricLabel, 'Adj. Mean ' + metricLabel, isMuted);
+            });
+        }, 150);
+
+    } catch (err) { showError(err.message); console.error(err); }
+}
+
+function displaySummary(data, config) {
+    const div = document.getElementById('summarySection');
+    const metricLabel = config.metric;
+
+    const groups = {};
+    data.forEach(r => { if (!groups[r.group]) groups[r.group] = []; groups[r.group].push(r); });
+
+    let html = '<div style="border-top:2px solid #e2e8f0;padding-top:20px;margin-top:10px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">';
+    html += '<h2 style="margin:0;">Results</h2>';
+    html += '<button type="button" onclick="scrollToConfig()" style="background:#5a67d8;color:white;border:none;padding:8px 20px;border-radius:6px;cursor:pointer;font-size:14px;font-weight:500;">↑ Reconfigure</button>';
+    html += '</div>';
+    html += '<h3>Summary Statistics (Unadjusted)</h3>';
+    html += '<div class="info-box"><strong>N = ' + data.length + '</strong> students with valid pre/post scores and usage > 0.</div>';
+    html += '<div class="stats-grid">';
+
+    Object.keys(groups).sort().forEach(g => {
+        const gd = groups[g];
+        const boys = gd.map(d => d.boy), eoys = gd.map(d => d.eoy), growths = gd.map(d => d.growth), usages = gd.map(d => d.weeklyUsage);
+        html += '<div class="stat-item"><div class="stat-label">' + g + '</div><div class="stat-value">n = ' + gd.length + '</div><div style="margin-top:10px;">';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>Min/Wk:</strong> Mean ' + mean(usages).toFixed(1) + ' | Med ' + median(usages).toFixed(1) + '</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.preLabel + ' ' + metricLabel + ':</strong> ' + mean(boys).toFixed(2) + ' (SD ' + std(boys).toFixed(2) + ')</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>' + config.postLabel + ' ' + metricLabel + ':</strong> ' + mean(eoys).toFixed(2) + ' (SD ' + std(eoys).toFixed(2) + ')</div>';
+        html += '<div style="font-size:0.85em;color:#718096;"><strong>Growth:</strong> ' + mean(growths).toFixed(2) + ' (SD ' + std(growths).toFixed(2) + ')</div>';
+        html += '</div></div>';
+    });
+    html += '</div>';
+    div.innerHTML = html;
+}
+
+function displayResults(results, config) {
+    const div = document.getElementById('resultsSection');
+    const metricLabel = config.outcome === 'growth' ? config.metric + ' Growth' : config.metric;
+    const postLabel = config.outcome === 'growth' ? 'Growth' : config.postLabel;
+    const ei = interpretEffectSize(results.effectSize.cohensD);
+    const gain = results.effectSize.difference;
+
+    const groups = Object.keys(results.groupStats).sort();
+    const totalN = groups.reduce((s, g) => s + results.groupStats[g].n, 0);
+    const hasLowGroup = groups.some(g => results.groupStats[g].n < 30);
+    const isMuted = hasLowGroup || totalN < 50;
+
+    let html = '';
+
+    if (isMuted) {
+        html += '<div class="results-muted-overlay">';
+        html += '<h3>⚠️ Insufficient Sample Size</h3>';
+        html += '<p>Total N = ' + totalN + '. ';
+        if (hasLowGroup) {
+            const lowGroups = groups.filter(g => results.groupStats[g].n < 30);
+            html += lowGroups.map(g => '<strong>' + g + '</strong> (n=' + results.groupStats[g].n + ')').join(', ');
+            html += (lowGroups.length === 1 ? ' has' : ' have') + ' fewer than 30 students. ';
+        }
+        html += 'Results are shown for reference only and should not be used for reporting or decision-making.</p>';
+        html += '<p style="margin-top:8px;">💡 ';
+        if (config.grouping === 'binary' || config.grouping === 'three') {
+            html += 'Try switching to <strong>Tertiles</strong> or <strong>Quartiles</strong> to auto-balance group sizes.';
+        } else if (config.grouping === 'quartiles') {
+            html += 'Try switching to <strong>Tertiles (3 groups)</strong> to increase N per group.';
+        } else {
+            html += 'Check that your data files contain matched pre/post assessment records for the same students.';
+        }
+        html += '</p></div>';
+        html += '<div class="results-muted">';
+    }
+
+    html += '<h2>ANCOVA Results — Overall' + (config.outcome === 'growth' ? ' (Growth Outcome)' : '') + '</h2>';
+    if (config.scope === 'within') {
+        html += '<div class="info-box">Groups assigned <strong>within each grade</strong>.</div>';
+    }
+
+    // Effect size card
+    html += '<div class="result-card" style="background:linear-gradient(135deg,#667eea10,#764ba210);border-left:4px solid #667eea;">';
+    html += '<h3>Effect Size</h3>';
+    html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:15px;margin:15px 0;">';
+    html += '<div class="stat-item"><div class="stat-label">Cohen&#39;s d</div><div style="font-size:1.8em;font-weight:bold;color:#5a67d8;">' + results.effectSize.cohensD.toFixed(2) + '</div></div>';
+    html += '<div class="stat-item"><div class="stat-label">' + metricLabel + ' Difference</div><div style="font-size:1.8em;font-weight:bold;color:' + (gain >= 0 ? '#48bb78' : '#f56565') + ';">' + (gain >= 0 ? '+' : '') + gain.toFixed(3) + '</div><div style="font-size:0.85em;color:#718096;">(Highest − Lowest Usage)</div></div>';
+    html += '<div class="stat-item"><div class="stat-label">~Time Equivalent</div><div style="font-size:1.8em;font-weight:bold;color:#ed8936;">' + ei.months.toFixed(1) + ' months</div></div>';
+    html += '</div>';
+    html += '<p style="font-size:1.05em;font-weight:600;color:#2d3748;">' + ei.interpretation + '</p>';
+    html += '<p style="font-size:0.9em;color:#4a5568;">Comparing <strong>' + results.effectSize.lowestGroup + '</strong> (' + results.effectSize.lowestMean.toFixed(3) + ') to <strong>' + results.effectSize.highestGroup + '</strong> (' + results.effectSize.highestMean.toFixed(3) + ')</p>';
+    html += '<div class="warning-box" style="margin-top:15px;"><strong>Reference:</strong> 0.20 = small (~2 mo) | 0.40 = Hattie threshold (~4-5 mo) | 0.60 = strong (~6-7 mo) | 0.80+ ≈ 1 academic year</div>';
+    html += '</div>';
+
+    // ANCOVA table
+    html += '<div class="result-card">';
+    html += '<p class="' + (results.significant ? 'significant' : 'not-significant') + '" style="font-size:1.1em;">F = ' + results.f.toFixed(3) + ', p = ' + results.pValue.toFixed(4) + ' — ' + (results.significant ? 'Statistically Significant' : 'Not Statistically Significant') + '</p>';
+    html += '<table><tr><th>Group</th><th>N</th><th>Avg Min/Wk</th><th>Med Min/Wk</th><th>Adjusted Mean ' + postLabel + ' ' + metricLabel + '</th></tr>';
+    groups.forEach(g => {
+        const isLow = results.groupStats[g].n < 30;
+        html += '<tr class="' + (isLow ? 'low-n-row' : '') + '"><td>' + g + (isLow ? ' ⚠️' : '') + '</td><td class="' + (isLow ? 'low-n-cell' : '') + '">' + results.groupStats[g].n + '</td><td>' + results.groupStats[g].usageMean.toFixed(1) + '</td><td>' + results.groupStats[g].usageMedian.toFixed(1) + '</td><td>' + results.adjustedMeans[g].toFixed(3) + '</td></tr>';
+    });
+    html += '</table>';
+    if (!isMuted) html += lowNWarningHtml(results.groupStats, config.grouping, 'overall');
+    html += '<div class="chart-container"><canvas id="overallChart"></canvas></div>';
+    html += '</div>';
+
+    if (isMuted) html += '</div>'; // close results-muted wrapper
+
+    div.innerHTML = html;
+    setTimeout(() => {
+        createBarChart('overallChart', groups, groups.map(g => results.adjustedMeans[g]),
+            'Adjusted Mean ' + postLabel + ' ' + metricLabel + ' by Usage Group',
+            'Adj. Mean ' + postLabel + ' ' + metricLabel, isMuted);
+    }, 100);
+}
+
+function lowNWarningHtml(groupStats, currentGrouping, context) {
+    const groups = Object.keys(groupStats);
+    const lowGroups = groups.filter(g => groupStats[g].n < 30);
+    if (lowGroups.length === 0) return '';
+
+    const isFixed = currentGrouping === 'binary' || currentGrouping === 'three';
+    const isQuartile = currentGrouping === 'quartiles';
+    const isTertile = currentGrouping === 'tertiles';
+
+    let suggestion = '';
+    if (isFixed) {
+        suggestion = 'Consider switching to <strong>Tertiles</strong> or <strong>Quartiles</strong>, which automatically balance group sizes based on your data instead of using fixed minute thresholds.';
+    } else if (isQuartile) {
+        suggestion = 'Consider switching to <strong>Tertiles (3 groups)</strong> to increase the N per group. Fewer groups = more students per group = more stable estimates.';
+    } else if (isTertile) {
+        suggestion = 'The sample size is small even with tertiles. Interpret effect sizes and p-values with caution; consider whether combining grade levels is appropriate.';
+    }
+
+    const prefix = context === 'grade' ? 'In this grade, ' : '';
+    let html = '<div class="low-n-banner">';
+    html += '<strong>⚠️ Low sample size warning:</strong> ' + prefix;
+    html += lowGroups.map(g => '<strong>' + g + '</strong> (n=' + groupStats[g].n + ')').join(', ');
+    html += (lowGroups.length === 1 ? ' has' : ' have') + ' fewer than 30 students. ANCOVA estimates may be unreliable with small groups.';
+    if (suggestion) html += '<div class="suggestion">💡 ' + suggestion + '</div>';
+    html += '</div>';
+    return html;
+}
+
+function createBarChart(canvasId, labels, data, title, yLabel, lowN) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+    if (chartInstances[canvasId]) { chartInstances[canvasId].destroy(); }
+    const minVal = Math.min(...data), maxVal = Math.max(...data), range = maxVal - minVal;
+    const pad = Math.max(range * 0.3, 0.5);
+    const normalColors = ['rgba(90,103,216,0.8)','rgba(72,187,120,0.8)','rgba(237,137,54,0.8)','rgba(159,122,234,0.8)'];
+    const normalBorders = ['rgba(90,103,216,1)','rgba(72,187,120,1)','rgba(237,137,54,1)','rgba(159,122,234,1)'];
+    const grayColors = ['rgba(160,174,192,0.4)','rgba(160,174,192,0.4)','rgba(160,174,192,0.4)','rgba(160,174,192,0.4)'];
+    const grayBorders = ['rgba(160,174,192,0.6)','rgba(160,174,192,0.6)','rgba(160,174,192,0.6)','rgba(160,174,192,0.6)'];
+    const colors = lowN ? grayColors : normalColors;
+    const borders = lowN ? grayBorders : normalBorders;
+    const labelColor = lowN ? '#a0aec0' : '#333';
+    chartInstances[canvasId] = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets: [{ label: yLabel, data, backgroundColor: colors.slice(0, data.length), borderColor: borders.slice(0, data.length), borderWidth: lowN ? 1 : 2, borderDash: lowN ? [4, 4] : [] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: lowN ? title + ' [INSUFFICIENT DATA]' : title, font: { size: 16 }, color: lowN ? '#a0aec0' : '#666' }, legend: { display: false } }, scales: { y: { beginAtZero: false, min: Math.floor((minVal - pad) * 100) / 100, max: Math.ceil((maxVal + pad) * 100) / 100, title: { display: true, text: yLabel } }, x: { title: { display: true, text: 'Usage Group' } } } },
+        plugins: [{ afterDatasetsDraw(chart) { const c2 = chart.ctx; chart.data.datasets.forEach((ds, i) => { chart.getDatasetMeta(i).data.forEach((bar, idx) => { c2.fillStyle = labelColor; c2.font = 'bold 13px Arial'; c2.textAlign = 'center'; c2.textBaseline = 'bottom'; c2.fillText(ds.data[idx].toFixed(3), bar.x, bar.y - 5); }); }); } }]
+    });
+}
+
+// ─── UTILITIES ───
+function findCol(headers, patterns) {
+    for (const h of headers) {
+        for (const p of patterns) {
+            if (p.test(h)) return h;
+        }
+    }
+    return null;
+}
+
+function showError(msg) { const el = document.getElementById('errorMessage'); el.textContent = msg; el.style.display = 'block'; }
+function hideError() { document.getElementById('errorMessage').style.display = 'none'; }
+
+function scrollToConfig() {
+    document.getElementById('step3').scrollIntoView({ behavior: 'smooth' });
+}
+
+function toggleScopeVisibility() {
+    const grouping = document.getElementById('groupingType').value;
+    const scopeGroup = document.getElementById('scopeGroup');
+    if (scopeGroup) {
+        scopeGroup.style.display = (grouping === 'tertiles' || grouping === 'quartiles') ? '' : 'none';
+    }
+}
+
+function setStep(n) {
+    for (let i = 1; i <= 4; i++) {
+        if (n === 4) {
+            // Show both config (3) and results (4) when on results step
+            document.getElementById('step' + i).classList.toggle('hidden', i !== 3 && i !== 4);
+        } else {
+            document.getElementById('step' + i).classList.toggle('hidden', i !== n);
+        }
+        const ind = document.getElementById('step' + i + 'ind');
+        ind.classList.remove('active', 'done');
+        if (i < n) ind.classList.add('done');
+        if (i === n) ind.classList.add('active');
+    }
+    if (n === 4) {
+        document.getElementById('summarySection').innerHTML = '';
+        document.getElementById('resultsSection').innerHTML = '';
+        document.getElementById('gradeBreakdownSection').innerHTML = '';
+    }
+    // Scroll to top of container when navigating back
+    if (n < 4) {
+        document.querySelector('.container').scrollIntoView({ behavior: 'smooth' });
+    }
+}
+
+// Make step indicators clickable for completed steps
+document.querySelectorAll('.step').forEach(el => {
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', () => {
+        if (el.classList.contains('done')) {
+            const stepNum = parseInt(el.id.replace('step', '').replace('ind', ''));
+            setStep(stepNum);
+        }
+    });
+});
+</script>
+</body>
+</html>
