@@ -352,8 +352,14 @@ function mergeFiles() {
         const moyPrCol = findCol(aHeaders, [/^MOY PR$/i, /^MOY ARM PR$/i]);
         const eoyScoreCol = findCol(aHeaders, [/^EOY Score$/i, /^EOY ARM$/i, /^EOY ARM Score$/i]);
         const eoyPrCol = findCol(aHeaders, [/^EOY PR$/i, /^EOY ARM PR$/i]);
+        const boyIsipCol = findCol(aHeaders, [/^BOY ISIP$/i, /^BOY ISIP Score$/i]);
+        const boyIsipPrCol = findCol(aHeaders, [/^BOY ISIP PR$/i]);
+        const moyIsipCol = findCol(aHeaders, [/^MOY ISIP$/i, /^MOY ISIP Score$/i]);
+        const moyIsipPrCol = findCol(aHeaders, [/^MOY ISIP PR$/i]);
+        const eoyIsipCol = findCol(aHeaders, [/^EOY ISIP$/i, /^EOY ISIP Score$/i]);
+        const eoyIsipPrCol = findCol(aHeaders, [/^EOY ISIP PR$/i]);
 
-        const isWideFormat = !windowCol && (boyScoreCol || boyPrCol || moyScoreCol);
+        const isWideFormat = !windowCol && (boyScoreCol || boyPrCol || moyScoreCol || boyIsipCol);
 
         let pivoted, hasArm, hasArmPr, hasIsip, hasIsipPr, hasBOY, hasMOY, hasEOY, windows;
 
@@ -367,6 +373,10 @@ function mergeFiles() {
             if (moyPrCol) addLog('  MOY PR: ' + moyPrCol);
             if (eoyScoreCol) addLog('  EOY Score: ' + eoyScoreCol);
             if (eoyPrCol) addLog('  EOY PR: ' + eoyPrCol);
+            if (boyIsipCol) addLog('  BOY ISIP: ' + boyIsipCol);
+            if (boyIsipPrCol) addLog('  BOY ISIP PR: ' + boyIsipPrCol);
+            if (moyIsipCol) addLog('  MOY ISIP: ' + moyIsipCol);
+            if (moyIsipPrCol) addLog('  MOY ISIP PR: ' + moyIsipPrCol);
 
             pivoted = assessRaw.data.map(r => {
                 const row = {
@@ -380,6 +390,12 @@ function mergeFiles() {
                 if (moyPrCol) { const v = parseFloat(r[moyPrCol]); if (!isNaN(v)) row['MOY ARM PR'] = v; }
                 if (eoyScoreCol) { const v = parseFloat(r[eoyScoreCol]); if (!isNaN(v)) row['EOY ARM'] = v; }
                 if (eoyPrCol) { const v = parseFloat(r[eoyPrCol]); if (!isNaN(v)) row['EOY ARM PR'] = v; }
+                if (boyIsipCol) { const v = parseFloat(r[boyIsipCol]); if (!isNaN(v)) row['BOY ISIP'] = v; }
+                if (boyIsipPrCol) { const v = parseFloat(r[boyIsipPrCol]); if (!isNaN(v)) row['BOY ISIP PR'] = v; }
+                if (moyIsipCol) { const v = parseFloat(r[moyIsipCol]); if (!isNaN(v)) row['MOY ISIP'] = v; }
+                if (moyIsipPrCol) { const v = parseFloat(r[moyIsipPrCol]); if (!isNaN(v)) row['MOY ISIP PR'] = v; }
+                if (eoyIsipCol) { const v = parseFloat(r[eoyIsipCol]); if (!isNaN(v)) row['EOY ISIP'] = v; }
+                if (eoyIsipPrCol) { const v = parseFloat(r[eoyIsipPrCol]); if (!isNaN(v)) row['EOY ISIP PR'] = v; }
                 return row;
             }).filter(r => r['Student ID']);
 
@@ -395,10 +411,11 @@ function mergeFiles() {
 
             hasArm = boyScoreCol !== null || moyScoreCol !== null || eoyScoreCol !== null;
             hasArmPr = boyPrCol !== null || moyPrCol !== null || eoyPrCol !== null;
-            hasIsip = false; hasIsipPr = false;
-            hasBOY = (boyScoreCol || boyPrCol) ? true : false;
-            hasMOY = (moyScoreCol || moyPrCol) ? true : false;
-            hasEOY = (eoyScoreCol || eoyPrCol) ? true : false;
+            hasIsip = boyIsipCol !== null || moyIsipCol !== null || eoyIsipCol !== null;
+            hasIsipPr = boyIsipPrCol !== null || moyIsipPrCol !== null || eoyIsipPrCol !== null;
+            hasBOY = (boyScoreCol || boyPrCol || boyIsipCol) ? true : false;
+            hasMOY = (moyScoreCol || moyPrCol || moyIsipCol) ? true : false;
+            hasEOY = (eoyScoreCol || eoyPrCol || eoyIsipCol) ? true : false;
             windows = [];
             if (hasBOY) windows.push('BOY');
             if (hasMOY) windows.push('MOY');
@@ -552,6 +569,8 @@ function mergeFiles() {
         if (hasEOY) addLog('  EOY ✓');
         if (hasArm) addLog('  ARM Score ✓');
         if (hasArmPr) addLog('  ARM PR ✓');
+        if (hasIsip) addLog('  ISIP Score ✓');
+        if (hasIsipPr) addLog('  ISIP PR ✓');
 
         // Count analysis-ready rows (have pre, post, and usage)
         let analysisReadyCounts = {};
@@ -594,6 +613,10 @@ function showMergePreview(data) {
     if (data[0]['MOY ARM PR'] !== undefined) cols.push('MOY ARM PR');
     if (data[0]['EOY ARM'] !== undefined) cols.push('EOY ARM');
     if (data[0]['EOY ARM PR'] !== undefined) cols.push('EOY ARM PR');
+    if (data[0]['BOY ISIP'] !== undefined) cols.push('BOY ISIP');
+    if (data[0]['BOY ISIP PR'] !== undefined) cols.push('BOY ISIP PR');
+    if (data[0]['MOY ISIP'] !== undefined) cols.push('MOY ISIP');
+    if (data[0]['MOY ISIP PR'] !== undefined) cols.push('MOY ISIP PR');
 
     let html = '<div class="success-box" style="margin-top:20px;"><strong>Preview (first 10 rows):</strong></div>';
     html += '<div style="overflow-x:auto;"><table><tr>';
@@ -675,6 +698,8 @@ function buildConfig() {
     html += '<select id="metricType">';
     if (meta.hasArm) html += '<option value="ARM">ARM Score</option>';
     if (meta.hasArmPr) html += '<option value="ARM PR">ARM Percentile Rank</option>';
+    if (meta.hasIsip) html += '<option value="ISIP">ISIP Score</option>';
+    if (meta.hasIsipPr) html += '<option value="ISIP PR">ISIP Percentile Rank</option>';
     html += '</select></div>';
 
     // Outcome
